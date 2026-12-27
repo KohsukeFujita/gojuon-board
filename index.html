@@ -1,0 +1,801 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#101418">
+<link rel="icon" href="data:,">
+<title>五十音ボード</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; width: 100%; }
+  body {
+    margin: 0;
+    background: #101418;
+    color: #111;
+    font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", YuGothic, Meiryo, "Noto Sans JP", sans-serif;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+  }
+  #app {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 2px;
+  }
+
+  /* ---------- 上部：入力文の表示 ---------- */
+  #header {
+    position: absolute;
+    top: 2px; left: 2px; right: 2px;
+    height: 17%;
+    display: flex;
+    min-height: 0;
+  }
+  #display-wrap {
+    flex: 1 1 auto;
+    position: relative;
+    background: #000;
+    border: 3px solid #fff;
+    border-radius: 10px;
+    min-width: 0;
+  }
+  #display {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    padding: 1vh 2vw 3.4vh;
+    color: #fff;
+    font-size: 10vh;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: 0.04em;
+    word-break: break-all;
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+  #display .placeholder { color: #8a939c; font-size: 6vh; }
+  #hint {
+    position: absolute;
+    right: 1.2vw;
+    bottom: 0.6vh;
+    color: #ffd54f;
+    font-size: 2.4vh;
+    font-weight: 700;
+    pointer-events: none;
+  }
+  #side {
+    flex: 0 0 21%;
+    margin-left: 3px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+  #side-sub {
+    flex: none;
+    height: calc(42% - 1px);
+    display: flex;
+    min-height: 0;
+  }
+  #btn-clear { flex: none; height: calc(58% - 2px); margin-bottom: 3px; background: #c62828; color: #fff; }
+  #btn-page  { flex: 1 1 58%; margin-right: 3px; height: 100%; background: #ffd54f; color: #111; }
+  #btn-settings { flex: 1 1 42%; height: 100%; background: #37474f; color: #fff; }
+
+  /* ---------- ボタン共通 ---------- */
+  button.key {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    border: 2px solid #000;
+    border-radius: 8px;
+    background: #fff;
+    color: #111;
+    font-family: inherit;
+    font-weight: 700;
+    padding: 0;
+    overflow: hidden;
+    touch-action: none;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.1;
+  }
+  button.key > span { white-space: nowrap; }
+  button.key .sub {
+    font-size: 2vh;
+    font-weight: 700;
+    opacity: 0.75;
+    margin-top: 0.4vh;
+  }
+  button.key .bar {
+    position: absolute;
+    left: 0; bottom: 0;
+    height: 1.6vh;
+    min-height: 10px;
+    width: 0;
+    background: #ff6d00;
+    pointer-events: none;
+  }
+  button.key.pressing {
+    background: #ffeb3b !important;
+    color: #111 !important;
+    box-shadow: inset 0 0 0 6px #ff6d00;
+  }
+  button.key.confirmed {
+    background: #69f0ae !important;
+    color: #111 !important;
+  }
+  #btn-clear, #btn-page { font-size: 4.8vh; }
+  #btn-settings { font-size: 4vh; }
+  #btn-settings .sub, #btn-clear .sub { font-size: 1.9vh; }
+
+  /* ---------- 五十音 ---------- */
+  #gojuon {
+    position: absolute;
+    left: 2px; right: 2px;
+    top: calc(17% + 5px);
+    bottom: calc(11.5% + 5px);
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    grid-template-rows: repeat(5, 1fr);
+    gap: 3px;
+    min-height: 0;
+  }
+  #gojuon button.key { font-size: 10.8vh; }
+  .blank {
+    width: 100%;
+    height: 100%;
+    border-radius: 8px;
+    background: #1c232b;
+  }
+
+  /* ---------- 定型文 ---------- */
+  #phrases {
+    position: absolute;
+    left: 2px; right: 2px;
+    top: calc(17% + 5px);
+    bottom: 2px;
+    display: none;
+    gap: 3px;
+    min-height: 0;
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+  #phrases button.key { font-size: 7.5vh; padding: 0.5vh 0.3vw; word-break: break-all; }
+  #phrases.scrollable button.key { touch-action: pan-y; min-height: 17vh; }
+  body.phrase-mode #gojuon, body.phrase-mode #bottom { display: none; }
+  body.phrase-mode #phrases { display: grid; }
+
+  /* ---------- 下段 ---------- */
+  #bottom {
+    position: absolute;
+    left: 2px; right: 2px; bottom: 2px;
+    height: 11.5%;
+    display: grid;
+    grid-template-columns: repeat(7, 1fr) 1.5fr 1.5fr;
+    gap: 3px;
+    min-height: 0;
+  }
+  #bottom button.key { font-size: 6.4vh; background: #cfe8ff; }
+  #bottom button.key.wide { font-size: 5vh; }
+  #bottom button.key.mark > span:first-child { transform: translate(0.85em, 0.45em) scale(2); line-height: 0.75; }
+  #bottom button.key.del { background: #ffcdd2; }
+
+  /* ---------- 設定画面（家族用） ---------- */
+  #settings {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: #f5f7fa;
+    color: #111;
+    z-index: 50;
+    display: none;
+    overflow-y: auto;
+    touch-action: pan-y;
+    user-select: auto;
+    -webkit-user-select: auto;
+    padding: 20px;
+    padding-bottom: max(20px, env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+  }
+  #settings.open { display: block; }
+  #settings .inner { max-width: 900px; margin: 0 auto; }
+  #settings h1 { font-size: 32px; margin: 4px 0 20px; }
+  #settings h2 { font-size: 24px; margin: 30px 0 10px; }
+  #settings p.note { font-size: 17px; color: #37474f; line-height: 1.6; margin: 6px 0 14px; }
+  .choice-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .choice-row button {
+    flex: 1 1 180px;
+    min-height: 64px;
+    font-size: 22px;
+    font-weight: 700;
+    font-family: inherit;
+    border: 3px solid #455a64;
+    border-radius: 12px;
+    background: #fff;
+    color: #111;
+    cursor: pointer;
+    padding: 10px;
+  }
+  .choice-row button.selected {
+    background: #1565c0;
+    border-color: #0d47a1;
+    color: #fff;
+  }
+  #phrase-add-row { display: flex; gap: 10px; }
+  #phrase-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 64px;
+    font-size: 24px;
+    font-family: inherit;
+    padding: 10px 14px;
+    border: 3px solid #455a64;
+    border-radius: 12px;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  #phrase-add {
+    flex: 0 0 auto;
+    min-height: 64px;
+    min-width: 120px;
+    font-size: 24px;
+    font-weight: 700;
+    font-family: inherit;
+    border: 3px solid #2e7d32;
+    border-radius: 12px;
+    background: #2e7d32;
+    color: #fff;
+    cursor: pointer;
+  }
+  #phrase-list { list-style: none; margin: 16px 0 0; padding: 0; }
+  #phrase-list li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: #fff;
+    border: 2px solid #b0bec5;
+    border-radius: 12px;
+    padding: 8px 8px 8px 18px;
+    margin-bottom: 8px;
+  }
+  #phrase-list .word { flex: 1 1 auto; font-size: 26px; font-weight: 700; word-break: break-all; }
+  #phrase-list .remove {
+    flex: 0 0 auto;
+    min-height: 52px;
+    min-width: 96px;
+    font-size: 20px;
+    font-weight: 700;
+    font-family: inherit;
+    border: 2px solid #c62828;
+    border-radius: 10px;
+    background: #fff;
+    color: #c62828;
+    cursor: pointer;
+  }
+  #phrase-reset {
+    margin-top: 14px;
+    min-height: 56px;
+    padding: 10px 22px;
+    font-size: 20px;
+    font-weight: 700;
+    font-family: inherit;
+    border: 3px solid #455a64;
+    border-radius: 12px;
+    background: #fff;
+    color: #111;
+    cursor: pointer;
+  }
+  #phrase-reset.armed { background: #c62828; border-color: #8e0000; color: #fff; }
+  #settings-close {
+    display: block;
+    width: 100%;
+    margin-top: 36px;
+    min-height: 76px;
+    font-size: 28px;
+    font-weight: 700;
+    font-family: inherit;
+    border: 3px solid #0d47a1;
+    border-radius: 14px;
+    background: #1565c0;
+    color: #fff;
+    cursor: pointer;
+  }
+
+  /* 縦向き（スマホ等）でも収まるように */
+  @media (orientation: portrait) {
+    #header { height: 15%; }
+    #gojuon, #phrases { top: calc(15% + 5px); }
+    #display { font-size: 8vw; }
+    #display .placeholder { font-size: 5vw; }
+    #hint { font-size: 3.2vw; }
+    #side { flex-basis: 30%; }
+    #btn-clear { font-size: 4.6vw; }
+    #btn-page { font-size: 4.4vw; }
+    #btn-settings { font-size: 4vw; }
+    #btn-settings .sub, #btn-clear .sub { font-size: 2.4vw; }
+    button.key .sub { font-size: 2.3vw; }
+    #gojuon button.key { font-size: 7.8vw; }
+    #phrases button.key { font-size: 7.2vw; }
+    #bottom button.key { font-size: 6vw; }
+    #bottom button.key.wide { font-size: 4.2vw; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="header">
+    <div id="display-wrap">
+      <div id="display" role="status" aria-live="polite"></div>
+      <div id="hint"></div>
+    </div>
+    <div id="side">
+      <button type="button" class="key" id="btn-clear" data-act="clear" data-hold="1000" tabindex="-1">
+        <span>全て消す</span><span class="sub">長押し</span><span class="bar"></span>
+      </button>
+      <div id="side-sub">
+        <button type="button" class="key" id="btn-page" data-act="page" tabindex="-1">
+          <span id="btn-page-label">定型文</span><span class="bar"></span>
+        </button>
+        <button type="button" class="key" id="btn-settings" data-act="settings" data-hold="800" tabindex="-1">
+          <span>設定</span><span class="sub">長押し</span><span class="bar"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="gojuon" aria-label="五十音"></div>
+  <div id="phrases" aria-label="定型文"></div>
+
+  <div id="bottom"></div>
+</div>
+
+<div id="settings" role="dialog" aria-label="設定">
+  <div class="inner">
+    <h1>⚙ 設定</h1>
+
+    <h2>入力方法</h2>
+    <div class="choice-row" id="mode-row">
+      <button type="button" data-mode="hold">長押しで入力</button>
+      <button type="button" data-mode="tap">タップですぐ入力</button>
+    </div>
+    <p class="note">手の震えで隣のキーを押してしまう場合は「長押し」がお勧めです。押している間、キーの下のバーが進み、満ちると入力されます。途中で離すと取り消しになります。</p>
+
+    <h2>長押しの時間</h2>
+    <div class="choice-row" id="hold-row">
+      <button type="button" data-hold-ms="300">0.3秒</button>
+      <button type="button" data-hold-ms="500">0.5秒</button>
+      <button type="button" data-hold-ms="800">0.8秒</button>
+    </div>
+
+    <h2>定型文の編集</h2>
+    <p class="note">ここで追加・削除した定型文は、このタブレットに保存され、次に開いたときも残ります。</p>
+    <div id="phrase-add-row">
+      <input id="phrase-input" type="text" maxlength="30" placeholder="新しい定型文" autocomplete="off">
+      <button type="button" id="phrase-add">追加</button>
+    </div>
+    <ul id="phrase-list"></ul>
+    <button type="button" id="phrase-reset">初期の定型文に戻す</button>
+
+    <p class="note" style="margin-top:26px;">このファイルはインターネットなしで動きます。ブラウザのメニューからホーム画面に追加すると、全画面で開けるようになります。</p>
+    <button type="button" id="settings-close">閉じる</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var DEFAULT_PHRASES = ["はい","いいえ","ありがとう","いたい","トイレ","みず","たべたい","ねむい","あつい","さむい","たすけて","だいじょうぶ"];
+  var ROWS = [
+    "あかさたなはまやらわ",
+    "いきしちにひみゆりを",
+    "うくすつぬふむよるん",
+    "えけせてねへめ・れ・",
+    "おこそとのほも・ろ・"
+  ];
+
+  /* ---------- 保存（localStorage。使えない環境ではその場限り） ---------- */
+  var store = {
+    get: function (k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} }
+  };
+
+  var mode = store.get("gojuon.mode") === "tap" ? "tap" : "hold";
+  var holdMs = parseInt(store.get("gojuon.holdMs"), 10);
+  if (holdMs !== 300 && holdMs !== 500 && holdMs !== 800) holdMs = 500;
+
+  var phrases = DEFAULT_PHRASES.slice();
+  try {
+    var saved = JSON.parse(store.get("gojuon.phrases.v1") || "null");
+    if (saved && saved.length !== undefined) {
+      phrases = [];
+      for (var i = 0; i < saved.length; i++) {
+        if (typeof saved[i] === "string" && saved[i]) phrases.push(saved[i]);
+      }
+    }
+  } catch (e) {}
+
+  function savePhrases() { store.set("gojuon.phrases.v1", JSON.stringify(phrases)); }
+
+  /* ---------- 表示 ---------- */
+  var text = "";
+  var displayEl = document.getElementById("display");
+  var hintEl = document.getElementById("hint");
+
+  function renderDisplay() {
+    if (!text) {
+      displayEl.innerHTML = '<span class="placeholder">ここに表示されます</span>';
+      displayEl.style.fontSize = "";
+    } else {
+      displayEl.textContent = text;
+      var n = text.length;
+      var portrait = window.innerHeight > window.innerWidth;
+      var size;
+      if (portrait) {
+        size = n <= 6 ? 11 : n <= 12 ? 9 : n <= 24 ? 7 : n <= 45 ? 5.5 : 4.5;
+        displayEl.style.fontSize = size + "vw";
+      } else {
+        size = n <= 8 ? 10.5 : n <= 16 ? 8.5 : n <= 30 ? 6.5 : n <= 55 ? 5 : 4;
+        displayEl.style.fontSize = size + "vh";
+      }
+    }
+    displayEl.scrollTop = displayEl.scrollHeight;
+  }
+  function renderHint() {
+    hintEl.textContent = mode === "hold" ? "長押しで確定します" : "タップで確定します";
+  }
+
+  /* ---------- 音と振動 ---------- */
+  var audioCtx = null;
+  function beep(freq) {
+    try {
+      if (!audioCtx) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        audioCtx = new AC();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      var o = audioCtx.createOscillator();
+      var g = audioCtx.createGain();
+      o.type = "sine";
+      o.frequency.value = freq || 880;
+      g.gain.setValueAtTime(0.12, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.09);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + 0.1);
+    } catch (e) {}
+    try { if (navigator.vibrate) navigator.vibrate(25); } catch (e) {}
+  }
+
+  /* ---------- 文字変換（゛゜小） ---------- */
+  var DAKUTEN = {"か":"が","き":"ぎ","く":"ぐ","け":"げ","こ":"ご","さ":"ざ","し":"じ","す":"ず","せ":"ぜ","そ":"ぞ","た":"だ","ち":"ぢ","つ":"づ","て":"で","と":"ど","は":"ば","ひ":"び","ふ":"ぶ","へ":"べ","ほ":"ぼ","う":"ゔ"};
+  var HANDAKUTEN = {"は":"ぱ","ひ":"ぴ","ふ":"ぷ","へ":"ぺ","ほ":"ぽ"};
+  var SMALL = {"あ":"ぁ","い":"ぃ","う":"ぅ","え":"ぇ","お":"ぉ","つ":"っ","や":"ゃ","ゆ":"ゅ","よ":"ょ","わ":"ゎ","か":"ゕ","け":"ゖ"};
+  function reverse(map) {
+    var r = {};
+    for (var k in map) r[map[k]] = k;
+    return r;
+  }
+  var DAKUTEN_R = reverse(DAKUTEN), HANDAKUTEN_R = reverse(HANDAKUTEN), SMALL_R = reverse(SMALL);
+
+  function convertLast(kind) {
+    if (!text) return false;
+    var last = text.charAt(text.length - 1);
+    var next = null;
+    if (kind === "dakuten") {
+      if (DAKUTEN[last]) next = DAKUTEN[last];
+      else if (DAKUTEN_R[last]) next = DAKUTEN_R[last];
+      else if (HANDAKUTEN_R[last]) next = DAKUTEN[HANDAKUTEN_R[last]];
+    } else if (kind === "handakuten") {
+      if (HANDAKUTEN[last]) next = HANDAKUTEN[last];
+      else if (HANDAKUTEN_R[last]) next = HANDAKUTEN_R[last];
+      else if (DAKUTEN_R[last] && HANDAKUTEN[DAKUTEN_R[last]]) next = HANDAKUTEN[DAKUTEN_R[last]];
+    } else if (kind === "small") {
+      if (SMALL[last]) next = SMALL[last];
+      else if (SMALL_R[last]) next = SMALL_R[last];
+    }
+    if (!next) return false;
+    text = text.slice(0, -1) + next;
+    return true;
+  }
+
+  /* ---------- キーの生成 ---------- */
+  function makeKey(label, act, value, sub, cls) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "key" + (cls ? " " + cls : "");
+    b.setAttribute("data-act", act);
+    if (value !== undefined) b.setAttribute("data-value", value);
+    b.setAttribute("tabindex", "-1");
+    b.setAttribute("aria-label", label);
+    var s = document.createElement("span");
+    s.textContent = label;
+    b.appendChild(s);
+    if (sub) {
+      var sb = document.createElement("span");
+      sb.className = "sub";
+      sb.textContent = sub;
+      b.appendChild(sb);
+    }
+    var bar = document.createElement("span");
+    bar.className = "bar";
+    b.appendChild(bar);
+    return b;
+  }
+
+  var gojuonEl = document.getElementById("gojuon");
+  ROWS.forEach(function (row) {
+    row.split("").forEach(function (ch) {
+      if (ch === "・") {
+        var d = document.createElement("div");
+        d.className = "blank";
+        gojuonEl.appendChild(d);
+      } else {
+        gojuonEl.appendChild(makeKey(ch, "char", ch));
+      }
+    });
+  });
+
+  var bottomEl = document.getElementById("bottom");
+  bottomEl.appendChild(makeKey("゛", "dakuten", undefined, "濁点", "mark"));
+  bottomEl.appendChild(makeKey("゜", "handakuten", undefined, "半濁点", "mark"));
+  bottomEl.appendChild(makeKey("小", "small", undefined, "小書き"));
+  bottomEl.appendChild(makeKey("ー", "char", "ー"));
+  bottomEl.appendChild(makeKey("、", "char", "、"));
+  bottomEl.appendChild(makeKey("。", "char", "。"));
+  bottomEl.appendChild(makeKey("？", "char", "？"));
+  bottomEl.appendChild(makeKey("空白", "char", "　", undefined, "wide"));
+  bottomEl.appendChild(makeKey("← 消す", "backspace", undefined, undefined, "wide del"));
+
+  /* ---------- 定型文 ---------- */
+  var phrasesEl = document.getElementById("phrases");
+  function renderPhrases() {
+    phrasesEl.innerHTML = "";
+    var n = phrases.length;
+    var cols, rows, scrollable = false;
+    if (n <= 4) { cols = 2; rows = 2; }
+    else if (n <= 6) { cols = 3; rows = 2; }
+    else if (n <= 12) { cols = 3; rows = 4; }
+    else if (n <= 20) { cols = 4; rows = 5; }
+    else { cols = 4; rows = 0; scrollable = true; }
+    phrasesEl.style.gridTemplateColumns = "repeat(" + cols + ", 1fr)";
+    phrasesEl.style.gridTemplateRows = rows ? "repeat(" + rows + ", 1fr)" : "none";
+    phrasesEl.style.gridAutoRows = scrollable ? "minmax(17vh, auto)" : "";
+    phrasesEl.className = scrollable ? "scrollable" : "";
+    phrases.forEach(function (p) {
+      phrasesEl.appendChild(makeKey(p, "phrase", p));
+    });
+  }
+
+  /* ---------- 入力の実行 ---------- */
+  var settingsEl = document.getElementById("settings");
+  function fire(btn) {
+    var act = btn.getAttribute("data-act");
+    var value = btn.getAttribute("data-value");
+    var ok = true;
+    if (act === "char") {
+      text += value;
+    } else if (act === "phrase") {
+      text = value;
+    } else if (act === "backspace") {
+      if (text) text = text.slice(0, -1); else ok = false;
+    } else if (act === "dakuten" || act === "handakuten" || act === "small") {
+      ok = convertLast(act);
+    } else if (act === "clear") {
+      text = "";
+    } else if (act === "page") {
+      var on = document.body.classList.toggle("phrase-mode");
+      document.getElementById("btn-page-label").textContent = on ? "文字" : "定型文";
+    } else if (act === "settings") {
+      openSettings();
+      beep(660);
+      return;
+    }
+    renderDisplay();
+    beep(ok ? 880 : 440);
+    btn.classList.add("confirmed");
+    setTimeout(function () { btn.classList.remove("confirmed"); }, 220);
+  }
+
+  /* ---------- 長押し判定（指がずれても、ずれ先で再開） ---------- */
+  var activeId = null;      // 追跡中のポインタ
+  var currentBtn = null;    // いま押しているキー
+  var timer = null;
+  var firedThisPress = false;
+
+  function requiredHold(btn) {
+    var fixed = btn.getAttribute("data-hold");
+    if (fixed) return parseInt(fixed, 10);
+    return mode === "hold" ? holdMs : 0;
+  }
+  function clearPressVisual(btn) {
+    if (!btn) return;
+    btn.classList.remove("pressing");
+    var bar = btn.querySelector(".bar");
+    if (bar) { bar.style.transition = "none"; bar.style.width = "0"; }
+  }
+  function stopTimer() {
+    if (timer) { clearTimeout(timer); timer = null; }
+    clearPressVisual(currentBtn);
+    currentBtn = null;
+  }
+  function startOn(btn) {
+    stopTimer();
+    currentBtn = btn;
+    var need = requiredHold(btn);
+    if (need <= 0) {
+      firedThisPress = true;
+      fire(btn);
+      currentBtn = null;
+      return;
+    }
+    btn.classList.add("pressing");
+    var bar = btn.querySelector(".bar");
+    if (bar) {
+      bar.style.transition = "none";
+      bar.style.width = "0";
+      /* 強制リフローしてからアニメーション開始 */
+      void bar.offsetWidth;
+      bar.style.transition = "width " + need + "ms linear";
+      bar.style.width = "100%";
+    }
+    timer = setTimeout(function () {
+      timer = null;
+      var b = currentBtn;
+      clearPressVisual(b);
+      currentBtn = null;
+      firedThisPress = true;   /* 離すまで次は入力しない */
+      if (b) fire(b);
+    }, need);
+  }
+  function keyAt(x, y) {
+    var el = document.elementFromPoint(x, y);
+    while (el && el !== document.body) {
+      if (el.getAttribute && el.getAttribute("data-act")) return el;
+      el = el.parentNode;
+    }
+    return null;
+  }
+
+  document.addEventListener("pointerdown", function (e) {
+    if (settingsEl.classList.contains("open")) return;
+    if (activeId !== null) return;
+    var btn = keyAt(e.clientX, e.clientY);
+    if (!btn) return;
+    e.preventDefault();
+    activeId = e.pointerId;
+    firedThisPress = false;
+    startOn(btn);
+  }, { passive: false });
+
+  document.addEventListener("pointermove", function (e) {
+    if (e.pointerId !== activeId || firedThisPress) return;
+    var btn = keyAt(e.clientX, e.clientY);
+    if (btn !== currentBtn) {
+      if (btn) startOn(btn);   /* ずれ先のキーでタイマー再開 */
+      else stopTimer();
+    }
+  }, { passive: false });
+
+  function endPointer(e) {
+    if (e.pointerId !== activeId) return;
+    activeId = null;
+    firedThisPress = false;
+    stopTimer();
+  }
+  document.addEventListener("pointerup", endPointer);
+  document.addEventListener("pointercancel", endPointer);
+
+  /* 長押しメニュー・ズーム・選択の禁止 */
+  document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
+  document.addEventListener("dblclick", function (e) { e.preventDefault(); });
+
+  /* ---------- 設定画面 ---------- */
+  var modeRow = document.getElementById("mode-row");
+  var holdRow = document.getElementById("hold-row");
+  var phraseListEl = document.getElementById("phrase-list");
+  var phraseInput = document.getElementById("phrase-input");
+  var resetBtn = document.getElementById("phrase-reset");
+
+  function renderSettings() {
+    var i, btns;
+    btns = modeRow.querySelectorAll("button");
+    for (i = 0; i < btns.length; i++) {
+      btns[i].className = btns[i].getAttribute("data-mode") === mode ? "selected" : "";
+    }
+    btns = holdRow.querySelectorAll("button");
+    for (i = 0; i < btns.length; i++) {
+      btns[i].className = parseInt(btns[i].getAttribute("data-hold-ms"), 10) === holdMs ? "selected" : "";
+    }
+    phraseListEl.innerHTML = "";
+    phrases.forEach(function (p, idx) {
+      var li = document.createElement("li");
+      var word = document.createElement("span");
+      word.className = "word";
+      word.textContent = p;
+      var rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "remove";
+      rm.textContent = "削除";
+      rm.setAttribute("aria-label", p + "を削除");
+      rm.addEventListener("click", function () {
+        phrases.splice(idx, 1);
+        savePhrases();
+        renderPhrases();
+        renderSettings();
+      });
+      li.appendChild(word);
+      li.appendChild(rm);
+      phraseListEl.appendChild(li);
+    });
+    resetBtn.className = "";
+    resetBtn.textContent = "初期の定型文に戻す";
+  }
+  function openSettings() {
+    renderSettings();
+    settingsEl.classList.add("open");
+    settingsEl.scrollTop = 0;
+  }
+
+  modeRow.addEventListener("click", function (e) {
+    var m = e.target.getAttribute && e.target.getAttribute("data-mode");
+    if (!m) return;
+    mode = m;
+    store.set("gojuon.mode", mode);
+    renderHint();
+    renderSettings();
+  });
+  holdRow.addEventListener("click", function (e) {
+    var v = e.target.getAttribute && e.target.getAttribute("data-hold-ms");
+    if (!v) return;
+    holdMs = parseInt(v, 10);
+    store.set("gojuon.holdMs", String(holdMs));
+    renderSettings();
+  });
+  function addPhrase() {
+    var v = phraseInput.value.replace(/^\s+|\s+$/g, "");
+    if (!v) return;
+    phrases.push(v);
+    phraseInput.value = "";
+    savePhrases();
+    renderPhrases();
+    renderSettings();
+  }
+  document.getElementById("phrase-add").addEventListener("click", addPhrase);
+  phraseInput.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") addPhrase();
+  });
+  resetBtn.addEventListener("click", function () {
+    if (resetBtn.className !== "armed") {
+      resetBtn.className = "armed";
+      resetBtn.textContent = "本当に戻しますか？ もう一度押すと戻ります";
+      return;
+    }
+    phrases = DEFAULT_PHRASES.slice();
+    savePhrases();
+    renderPhrases();
+    renderSettings();
+  });
+  document.getElementById("settings-close").addEventListener("click", function () {
+    settingsEl.classList.remove("open");
+  });
+
+  window.addEventListener("resize", renderDisplay);
+
+  renderPhrases();
+  renderDisplay();
+  renderHint();
+})();
+</script>
+</body>
+</html>
