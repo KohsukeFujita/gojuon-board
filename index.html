@@ -204,7 +204,7 @@
     user-select: auto;
     -webkit-user-select: auto;
     padding: 20px;
-    padding-bottom: max(20px, env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+    padding-bottom: 20px;
   }
   #settings.open { display: block; }
   /* 下部余白は、固定した「閉じる」ボタンに最後の内容が隠れないためのもの */
@@ -302,7 +302,7 @@
     position: fixed;
     left: 20px;
     right: 20px;
-    bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    bottom: 16px;
     width: auto;
     max-width: 900px;
     margin: 0 auto;
