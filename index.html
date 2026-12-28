@@ -382,7 +382,7 @@
 <div id="settings" role="dialog" aria-label="設定">
   <div class="inner">
    <div class="inner-content">
-    <h1>⚙ 設定<span class="version">版 1228c</span></h1>
+    <h1>⚙ 設定<span class="version">版 1228d</span></h1>
 
     <h2>入力方法</h2>
     <div class="choice-row" id="mode-row">
@@ -631,11 +631,13 @@
     setTimeout(function () { btn.classList.remove("confirmed"); }, 220);
   }
 
-  /* ---------- 長押し判定（指がずれても、ずれ先で再開） ---------- */
-  var activeId = null;      // 追跡中のポインタ
-  var currentBtn = null;    // いま押しているキー
-  var timer = null;
-  var firedThisPress = false;
+  /* ---------- 長押し判定（指がずれても、ずれ先で再開） ----------
+     pointerId ごとに独立して追跡するマルチタッチ対応。
+     余白などキーでない場所に置いた指は登録自体しないので、
+     その指を置いたまま・動かしても・離しても、別の指の
+     長押し確定／タップ入力／スライドでのキー切替に影響しない。
+     逆にキー上の指を離しても、余白の指には影響しない。 */
+  var pointers = {};   /* pointerId -> { btn, timer, fired } */
 
   function requiredHold(btn) {
     var fixed = btn.getAttribute("data-hold");
@@ -644,25 +646,29 @@
   }
   function clearPressVisual(btn) {
     if (!btn) return;
+    /* 同じキーを別の指も押している間は表示を消さない */
+    for (var id in pointers) {
+      if (pointers[id].btn === btn) return;
+    }
     btn.classList.remove("pressing");
     var bar = btn.querySelector(".bar");
     if (bar) { bar.style.transition = "none"; bar.style.width = "0"; }
   }
-  function stopTimer() {
-    if (timer) { clearTimeout(timer); timer = null; }
-    clearPressVisual(currentBtn);
-    currentBtn = null;
+  function stopTimer(state) {
+    if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+    var btn = state.btn;
+    state.btn = null;
+    clearPressVisual(btn);
   }
-  function startOn(btn) {
-    stopTimer();
-    currentBtn = btn;
+  function startOn(state, btn) {
+    stopTimer(state);
     var need = requiredHold(btn);
     if (need <= 0) {
-      firedThisPress = true;
+      state.fired = true;   /* 離すまで次は入力しない */
       fire(btn);
-      currentBtn = null;
       return;
     }
+    state.btn = btn;
     btn.classList.add("pressing");
     var bar = btn.querySelector(".bar");
     if (bar) {
@@ -673,13 +679,14 @@
       bar.style.transition = "width " + need + "ms linear";
       bar.style.width = "100%";
     }
-    timer = setTimeout(function () {
-      timer = null;
-      var b = currentBtn;
+    state.timer = setTimeout(function () {
+      state.timer = null;
+      var b = state.btn;
+      state.btn = null;
+      state.fired = true;   /* 離すまで次は入力しない */
       clearPressVisual(b);
-      currentBtn = null;
-      firedThisPress = true;   /* 離すまで次は入力しない */
-      if (b) fire(b);
+      /* 別の指で設定画面が開いていたら、裏のキーは確定しない */
+      if (b && !settingsEl.classList.contains("open")) fire(b);
     }, need);
   }
   function keyAt(x, y) {
@@ -693,29 +700,35 @@
 
   document.addEventListener("pointerdown", function (e) {
     if (settingsEl.classList.contains("open")) return;
-    if (activeId !== null) return;
+    if (pointers[e.pointerId]) return;
     var btn = keyAt(e.clientX, e.clientY);
-    if (!btn) return;
+    if (!btn) return;   /* 余白の指は無視（登録しない） */
     e.preventDefault();
-    activeId = e.pointerId;
-    firedThisPress = false;
-    startOn(btn);
+    var state = { btn: null, timer: null, fired: false };
+    pointers[e.pointerId] = state;
+    startOn(state, btn);
   }, { passive: false });
 
   document.addEventListener("pointermove", function (e) {
-    if (e.pointerId !== activeId || firedThisPress) return;
+    var state = pointers[e.pointerId];
+    if (!state || state.fired) return;   /* 余白の指の移動は無視 */
+    if (settingsEl.classList.contains("open")) {
+      state.fired = true;
+      stopTimer(state);
+      return;
+    }
     var btn = keyAt(e.clientX, e.clientY);
-    if (btn !== currentBtn) {
-      if (btn) startOn(btn);   /* ずれ先のキーでタイマー再開 */
-      else stopTimer();
+    if (btn !== state.btn) {
+      if (btn) startOn(state, btn);   /* ずれ先のキーでタイマー再開 */
+      else stopTimer(state);
     }
   }, { passive: false });
 
   function endPointer(e) {
-    if (e.pointerId !== activeId) return;
-    activeId = null;
-    firedThisPress = false;
-    stopTimer();
+    var state = pointers[e.pointerId];
+    if (!state) return;   /* 余白の指を離しても何もしない */
+    delete pointers[e.pointerId];
+    stopTimer(state);
   }
   document.addEventListener("pointerup", endPointer);
   document.addEventListener("pointercancel", endPointer);
